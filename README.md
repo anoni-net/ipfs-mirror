@@ -1,10 +1,8 @@
 # anoni.net IPFS 鏡像
 
-[English](#anoninet-ipfs-mirror-1)
+[English](#anoninet-ipfs-mirror)
 
 anoni.net 在 IPFS 上的備援。m6 停機、S3 出問題或內容被下架時，讀者仍然可以從 IPFS 讀到社群首頁、文件站、新聞導讀與隱私推理遊戲。這個 repo 放的是組裝與發布的腳本，四個專案各自建置 ipfs 版的產物，`publish.sh` 把它們組成一個目錄，發布到同一個 IPNS 名稱。
-
-規劃與決定記在 toomore/anoni-net-ws#422。
 
 ## 讀者與志工怎麼取得
 
@@ -65,7 +63,7 @@ kubo 在 `digital_sg_1`（DigitalOcean 新加坡），不在 m6 上執行節點�
 ./publish.sh --stage --partial      # 允許缺少某些區段，測試用
 ```
 
-來源路徑可以用 `SRC_ROOT`、`SRC_DOCS`、`SRC_NEWS`、`SRC_MYSTERY` 覆蓋，指定了 `SRC_DOCS` 就不下載文件站的打包檔。下載來源用 `DOCS_BUNDLE_URL` 覆蓋，測試時可以寫成 `file:///tmp/docs-ipfs.tar.gz`，旁邊要有同名的 `.sha256`。值也可以寫成 `/ipfs/<CID>`，直接拿 kubo 上已有的內容當那個區段，測試或退回時使用。
+來源路徑可以用 `SRC_ROOT`、`SRC_DOCS`、`SRC_NEWS`、`SRC_MYSTERY` 覆蓋，指定了 `SRC_DOCS` 就不下載文件站的打包檔。下載來源用 `DOCS_BUNDLE_URL` 覆蓋，測試時可以寫成 `file:///tmp/docs-ipfs.tar.gz`，旁邊要有同名的 `.sha256`。值也可以寫成 `/ipfs/<CID>`，直接拿 kubo 上已有的內容當那個區段，測試或退回時使用，不能搭配 `--no-upload`。kubo 的位址、通道的埠、映像版本、工作目錄與紀錄檔也可以用環境變數覆蓋，名稱與預設值寫在 `publish.sh` 開頭。
 
 `--stage` 組好之後，在 `digital_sg_1` 上可以用 kubo 內建的 localhost subdomain gateway 測試，Host 要帶連接埠：
 
@@ -101,8 +99,6 @@ MIT，見 [LICENSE](./LICENSE)。鏡像裡的內容照各專案自己的授權�
 # anoni.net IPFS mirror
 
 A fallback for anoni.net on IPFS. If m6 goes down, S3 breaks or content is taken down, readers can still reach the home page, the docs site, the news digest and the privacy mysteries over IPFS. This repository holds the assembly and publishing script: each of the four projects builds its own ipfs output, and `publish.sh` puts them together in one directory and publishes it under one IPNS name.
-
-The plan and its decisions are in toomore/anoni-net-ws#422.
 
 ## Reaching the mirror
 
@@ -163,7 +159,7 @@ When nothing has changed since the last publish, the script exits quietly withou
 ./publish.sh --stage --partial      # allow missing sections, for testing
 ```
 
-`SRC_ROOT`, `SRC_DOCS`, `SRC_NEWS` and `SRC_MYSTERY` override the source paths; setting `SRC_DOCS` skips the docs bundle download. `DOCS_BUNDLE_URL` overrides where the bundle comes from; for testing it can be `file:///tmp/docs-ipfs.tar.gz`, with a matching `.sha256` next to it. A value can also be `/ipfs/<CID>` to use content already on kubo as that section, for testing or rolling back.
+`SRC_ROOT`, `SRC_DOCS`, `SRC_NEWS` and `SRC_MYSTERY` override the source paths; setting `SRC_DOCS` skips the docs bundle download. `DOCS_BUNDLE_URL` overrides where the bundle comes from; for testing it can be `file:///tmp/docs-ipfs.tar.gz`, with a matching `.sha256` next to it. A value can also be `/ipfs/<CID>` to use content already on kubo as that section, for testing or rolling back; this doesn't work with `--no-upload`. Environment variables also override the kubo host, the tunnel port, the image version, the working directory and the log file; their names and defaults are at the top of `publish.sh`.
 
 After `--stage`, test on `digital_sg_1` through kubo's built-in localhost subdomain gateway; the Host header needs the port:
 
