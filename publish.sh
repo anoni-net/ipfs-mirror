@@ -9,12 +9,13 @@
 #   publish.sh --stage         上傳並在 kubo 的 MFS 組成 /mirror-next，印出 CID，不發布
 #   publish.sh --partial ...   搭配上面兩個選項，允許缺少某些區段（測試用，正式發布不接受）
 #
-# 四個區段來自各專案在 m6 上的 ipfs 產物，路徑可以用環境變數覆蓋。值也可以寫成 /ipfs/<CID>，
+# 五個區段來自各專案在 m6 上的 ipfs 產物，路徑可以用環境變數覆蓋。值也可以寫成 /ipfs/<CID>，
 # 直接拿 kubo 上已有的內容當那個區段（測試或退回時用，只能搭配 --stage 或正式發布）：
 #   SRC_ROOT     社群首頁 anoni-net/www，放在根目錄
 #   SRC_DOCS     文件站 anoni-net/docs，放在 /docs/。沒有指定時從 S3 下載打包檔（DOCS_BUNDLE_URL）
 #   SRC_NEWS     新聞導讀 anoni-net/news，放在 /news/
 #   SRC_MYSTERY  隱私推理遊戲 anoni-net/privacy-mystery，放在 /mystery/
+#   SRC_ESP32    ESP32 工坊 anoni-net/esp32，放在 /esp32/。只有說明頁與模擬面板，安裝頁連回 clearnet
 #
 # kubo 在 digital_sg_1，不在 m6 上執行節點：IPFS 節點會把自己的 IP 公布在 DHT 上，m6 的位址
 # 會因此曝光。m6 經 natsu 跳板開 SSH 通道連到 kubo 的 API（SSH 設定 digital_sg_1_kubo，金鑰只能
@@ -36,6 +37,7 @@ SRC_DOCS=${SRC_DOCS:-$BASE/docs}
 DOCS_BUNDLE_URL=${DOCS_BUNDLE_URL:-https://ooni-research.s3.ap-northeast-1.amazonaws.com/docs-ipfs/docs-ipfs.tar.gz}
 SRC_NEWS=${SRC_NEWS:-/srv/anoni-net-news/ipfs}
 SRC_MYSTERY=${SRC_MYSTERY:-/srv/anoni-net-mystery/current/ipfs}
+SRC_ESP32=${SRC_ESP32:-/srv/anoni-net-esp32/current/ipfs}
 SSH_HOST=${IPFS_SSH_HOST:-digital_sg_1_kubo}
 PORT=${IPFS_TUNNEL_PORT:-15001}
 # 跟 digital_sg_1 上的 kubo 同一個版本，升級時一起改
@@ -106,7 +108,7 @@ fetch_docs() {
 [ "$fetch_docs_enabled" = 1 ] && fetch_docs
 
 # 區段名稱、掛載點、來源
-SECTIONS="root:/:$SRC_ROOT docs:/docs:$SRC_DOCS news:/news:$SRC_NEWS mystery:/mystery:$SRC_MYSTERY"
+SECTIONS="root:/:$SRC_ROOT docs:/docs:$SRC_DOCS news:/news:$SRC_NEWS mystery:/mystery:$SRC_MYSTERY esp32:/esp32:$SRC_ESP32"
 field() { echo "$1" | cut -d: -f"$2"; }
 src_of() { echo "$1" | cut -d: -f3-; }
 
@@ -192,6 +194,9 @@ trap 'rm -f "$REDIRECTS"; close_tunnel' EXIT INT TERM
     fi
     if has news; then
         echo "/news/*        /news/404.html        404"
+    fi
+    if has esp32; then
+        echo "/esp32/*       /esp32/404.html       404"
     fi
     if has docs; then
         # 2026-10 以前 ipfs.anoni.net 的根目錄是文件站，舊網址轉到 /docs/ 底下。跟社群首頁撞名的
