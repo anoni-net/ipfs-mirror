@@ -2,7 +2,7 @@
 
 [English](#anoninet-ipfs-mirror)
 
-anoni.net 在 IPFS 上的備援。m6 停機、S3 出問題或內容被下架時，讀者仍然可以從 IPFS 讀到社群首頁、文件站、新聞導讀與隱私推理遊戲。這個 repo 放的是組裝與發布的腳本，四個專案各自建置 ipfs 版的產物，`publish.sh` 把它們組成一個目錄，發布到同一個 IPNS 名稱。
+anoni.net 在 IPFS 上的備援。m6 停機、S3 出問題或內容被下架時，讀者仍然可以從 IPFS 讀到社群首頁、文件站、新聞導讀、隱私推理遊戲與 ESP32 工坊的說明。這個 repo 放的是組裝與發布的腳本，五個專案各自建置 ipfs 版的產物，`publish.sh` 把它們組成一個目錄，發布到同一個 IPNS 名稱。
 
 ## 讀者與志工怎麼取得
 
@@ -16,7 +16,7 @@ anoni.net 在 IPFS 上的備援。m6 停機、S3 出問題或內容被下架時�
 
 ## 目錄結構
 
-IPFS 的根目錄照 clearnet 的路徑排列，四個專案都把 `https://anoni.net/` 改寫成根目錄的相對路徑，跨專案的連結不必逐條對照。
+IPFS 的根目錄照 clearnet 的路徑排列，五個專案都把 `https://anoni.net/` 改寫成根目錄的相對路徑，跨專案的連結不必逐條對照。
 
 | 路徑 | 專案 | m6 上的來源 |
 |---|---|---|
@@ -25,11 +25,12 @@ IPFS 的根目錄照 clearnet 的路徑排列，四個專案都把 `https://anon
 | `/docs/` | 文件站 `anoni-net/docs` | S3 的 `docs-ipfs/docs-ipfs.tar.gz`，下載到 `/home/ubuntu/app/ipfs-mirror/docs` |
 | `/news/` | 新聞導讀 `anoni-net/news` | `/srv/anoni-net-news/ipfs` |
 | `/mystery/` | 隱私推理遊戲 `anoni-net/privacy-mystery` | `/srv/anoni-net-mystery/current/ipfs` |
+| `/esp32/` | ESP32 工坊 `anoni-net/esp32` | `/srv/anoni-net-esp32/current/ipfs` |
 | `/_redirects` | 由 `publish.sh` 產生 | |
 
 文件站在 GitHub Actions 建置（`build_docs.yml` 的 ipfs 那一格），打包成一個檔案放到 S3。`publish.sh` 每次執行先讀 `.sha256`，跟上次解開的不同才從 S3 的 HTTPS 端點下載，核對之後解開。物件是 public-read，不需要 AWS 的憑證。下載或核對失敗時沿用上一份。
 
-鏡像是備援，四個專案的 canonical、og 等完整網址都指回 `https://anoni.net`，搜尋引擎不會把鏡像當成另一個網站。Gears 與 API 不放進鏡像，連到它們的連結維持 clearnet。Gears 的模型合計約 4 GB，多執行緒需要的 COOP、COEP 標頭也只有 m6 的 nginx 會送。API 是動態服務。mystery 只放互動版，靜態版與 PDF 的結局是明文，志工 pin 過就收不回來、也無法修正。
+鏡像是備援，五個專案的 canonical、og 等完整網址都指回 `https://anoni.net`，搜尋引擎不會把鏡像當成另一個網站。Gears 與 API 不放進鏡像，連到它們的連結維持 clearnet。Gears 的模型合計約 4 GB，多執行緒需要的 COOP、COEP 標頭也只有 m6 的 nginx 會送。API 是動態服務。mystery 只放互動版，靜態版與 PDF 的結局是明文，志工 pin 過就收不回來、也無法修正。ESP32 工坊只放說明頁與模擬面板，安裝頁與韌體同樣因為收不回來而不放，讀者可能裝到有問題的舊版，連到安裝頁的連結指回 clearnet。
 
 鏡像要掛在閘道的根目錄。`ipfs.anoni.net`、DNSLink 與 subdomain gateway（`<CID>.ipfs.<閘道>`）都符合，`https://<閘道>/ipfs/<CID>/` 這種 path gateway 的形式連結會壞掉，`_redirects` 也不會生效。
 
@@ -37,7 +38,7 @@ IPFS 的根目錄照 clearnet 的路徑排列，四個專案都把 `https://anon
 
 kubo 在 DNSLink 與 subdomain gateway 上支援 `_redirects`，找不到檔案時才套用，由上往下第一條比對到的生效，檔案上限 64 KiB。`publish.sh` 每次發布都重新產生：
 
-- 各區段的 404：`/docs/en/*`、`/docs/zh-cn/*`、`/docs/*`、`/news/*` 指向各自的 `404.html`，最後一條 `/*` 指向社群首頁的 `404.html`。mystery 沒有自己的 404 頁，落到最後一條
+- 各區段的 404：`/docs/en/*`、`/docs/zh-cn/*`、`/docs/*`、`/news/*`、`/esp32/*` 指向各自的 `404.html`，最後一條 `/*` 指向社群首頁的 `404.html`。mystery 沒有自己的 404 頁，落到最後一條
 - 舊網址：2026-10 以前根目錄是文件站。依文件站產物最上層的目錄與檔案，各加一條 301 轉到 `/docs/` 底下。跟社群首頁撞名的路徑（`about`、`contact`、`assets` 等）顯示社群首頁的頁面，`/en/*` 與 `/zh-cn/*` 底下社群首頁沒有的頁面轉到文件站的同一頁
 
 kubo 比對前會拿掉結尾的斜線，所以每個舊目錄有兩條規則，`/tools` 一條、`/tools/*` 一條。
@@ -63,7 +64,7 @@ kubo 在 `digital_sg_1`（DigitalOcean 新加坡），不在 m6 上執行節點�
 ./publish.sh --stage --partial      # 允許缺少某些區段，測試用
 ```
 
-來源路徑可以用 `SRC_ROOT`、`SRC_DOCS`、`SRC_NEWS`、`SRC_MYSTERY` 覆蓋，指定了 `SRC_DOCS` 就不下載文件站的打包檔。下載來源用 `DOCS_BUNDLE_URL` 覆蓋，測試時可以寫成 `file:///tmp/docs-ipfs.tar.gz`，旁邊要有同名的 `.sha256`。值也可以寫成 `/ipfs/<CID>`，直接拿 kubo 上已有的內容當那個區段，測試或退回時使用，不能搭配 `--no-upload`。kubo 的位址、通道的埠、映像版本、工作目錄與紀錄檔也可以用環境變數覆蓋，名稱與預設值寫在 `publish.sh` 開頭。
+來源路徑可以用 `SRC_ROOT`、`SRC_DOCS`、`SRC_NEWS`、`SRC_MYSTERY`、`SRC_ESP32` 覆蓋，指定了 `SRC_DOCS` 就不下載文件站的打包檔。下載來源用 `DOCS_BUNDLE_URL` 覆蓋，測試時可以寫成 `file:///tmp/docs-ipfs.tar.gz`，旁邊要有同名的 `.sha256`。值也可以寫成 `/ipfs/<CID>`，直接拿 kubo 上已有的內容當那個區段，測試或退回時使用，不能搭配 `--no-upload`。kubo 的位址、通道的埠、映像版本、工作目錄與紀錄檔也可以用環境變數覆蓋，名稱與預設值寫在 `publish.sh` 開頭。
 
 `--stage` 組好之後，在 `digital_sg_1` 上可以用 kubo 內建的 localhost subdomain gateway 測試，Host 要帶連接埠：
 
@@ -88,7 +89,7 @@ curl -sI -H "Host: <CID>.ipfs.localhost:8080" http://127.0.0.1:8080/tools/
 
 ## 狀態
 
-2026-10-21 第一次整站發布，四個區段都在，crontab 每天台北時間 04:17 執行。之後內容有變動的那一天才會換新的 CID。
+2026-10-21 第一次整站發布，當時有四個區段，ESP32 工坊是之後加上的。crontab 每天台北時間 04:17 執行。之後內容有變動的那一天才會換新的 CID。
 
 ## 授權
 
@@ -98,7 +99,7 @@ MIT，見 [LICENSE](./LICENSE)。鏡像裡的內容照各專案自己的授權�
 
 # anoni.net IPFS mirror
 
-A fallback for anoni.net on IPFS. If m6 goes down, S3 breaks or content is taken down, readers can still reach the home page, the docs site, the news digest and the privacy mysteries over IPFS. This repository holds the assembly and publishing script: each of the four projects builds its own ipfs output, and `publish.sh` puts them together in one directory and publishes it under one IPNS name.
+A fallback for anoni.net on IPFS. If m6 goes down, S3 breaks or content is taken down, readers can still reach the home page, the docs site, the news digest, the privacy mysteries and the ESP32 Workshop's guides over IPFS. This repository holds the assembly and publishing script: each of the five projects builds its own ipfs output, and `publish.sh` puts them together in one directory and publishes it under one IPNS name.
 
 ## Reaching the mirror
 
@@ -112,7 +113,7 @@ Volunteers who pin the mirror can follow the [pinning guide](https://anoni.net/e
 
 ## Layout
 
-The root mirrors the clearnet paths. All four projects rewrite `https://anoni.net/` into root-relative paths, so links between them work without a lookup table.
+The root mirrors the clearnet paths. All five projects rewrite `https://anoni.net/` into root-relative paths, so links between them work without a lookup table.
 
 | Path | Project | Source on m6 |
 |---|---|---|
@@ -121,11 +122,12 @@ The root mirrors the clearnet paths. All four projects rewrite `https://anoni.ne
 | `/docs/` | Docs site, `anoni-net/docs` | `docs-ipfs/docs-ipfs.tar.gz` on S3, downloaded to `/home/ubuntu/app/ipfs-mirror/docs` |
 | `/news/` | News digest, `anoni-net/news` | `/srv/anoni-net-news/ipfs` |
 | `/mystery/` | Privacy mysteries, `anoni-net/privacy-mystery` | `/srv/anoni-net-mystery/current/ipfs` |
+| `/esp32/` | ESP32 Workshop, `anoni-net/esp32` | `/srv/anoni-net-esp32/current/ipfs` |
 | `/_redirects` | Generated by `publish.sh` | |
 
 The docs site is built in GitHub Actions (the ipfs cell of `build_docs.yml`) and packed into one file on S3. On every run `publish.sh` reads the `.sha256` first, downloads the bundle from S3's HTTPS endpoint only when it differs from the last one unpacked, checks it and unpacks it. The objects are public-read, so no AWS credentials are needed. If the download or the check fails, the previous copy stays in use.
 
-The mirror is a fallback, so canonical, og and the other absolute URLs in all four projects point back to `https://anoni.net`, and search engines don't treat the mirror as a separate site. Gears and the API are left out, and links to them stay on clearnet: Gears' models add up to about 4 GB, and only m6's nginx sends the COOP and COEP headers its multithreading needs; the API is a dynamic service. The mysteries ship their interactive editions only: the static editions and PDFs carry the endings in plain text, and what volunteers pin can't be taken back or corrected.
+The mirror is a fallback, so canonical, og and the other absolute URLs in all five projects point back to `https://anoni.net`, and search engines don't treat the mirror as a separate site. Gears and the API are left out, and links to them stay on clearnet: Gears' models add up to about 4 GB, and only m6's nginx sends the COOP and COEP headers its multithreading needs; the API is a dynamic service. The mysteries ship their interactive editions only: the static editions and PDFs carry the endings in plain text, and what volunteers pin can't be taken back or corrected. The ESP32 Workshop has its guides and the simulated panel only. Its install pages and firmware are left out for the same reason, since readers could end up installing an old version with known problems, and links to the install pages go to clearnet.
 
 The mirror has to sit at the gateway's root. `ipfs.anoni.net`, DNSLink and subdomain gateways (`<CID>.ipfs.<gateway>`) all qualify; on a path gateway (`https://<gateway>/ipfs/<CID>/`) links break and `_redirects` does not apply.
 
@@ -133,7 +135,7 @@ The mirror has to sit at the gateway's root. `ipfs.anoni.net`, DNSLink and subdo
 
 kubo supports `_redirects` on DNSLink and subdomain gateways. Rules apply only when no file matches, the first matching rule wins, and the file is capped at 64 KiB. `publish.sh` regenerates it on every publish:
 
-- Per-section 404s: `/docs/en/*`, `/docs/zh-cn/*`, `/docs/*` and `/news/*` point to their own `404.html`, and a final `/*` points to the home page's `404.html`. The mysteries have no 404 page of their own and fall through to that last rule
+- Per-section 404s: `/docs/en/*`, `/docs/zh-cn/*`, `/docs/*`, `/news/*` and `/esp32/*` point to their own `404.html`, and a final `/*` points to the home page's `404.html`. The mysteries have no 404 page of their own and fall through to that last rule
 - Old URLs: until 2026-10 the root was the docs site. Each top-level directory and file in the docs output gets a 301 to the same path under `/docs/`. Paths that clash with the home page (`about`, `contact`, `assets` and so on) show the home page, and pages under `/en/*` and `/zh-cn/*` that the home page doesn't have go to the same page on the docs site
 
 kubo strips the trailing slash before matching, so each old directory has two rules: one for `/tools` and one for `/tools/*`.
@@ -159,7 +161,7 @@ When nothing has changed since the last publish, the script exits quietly withou
 ./publish.sh --stage --partial      # allow missing sections, for testing
 ```
 
-`SRC_ROOT`, `SRC_DOCS`, `SRC_NEWS` and `SRC_MYSTERY` override the source paths; setting `SRC_DOCS` skips the docs bundle download. `DOCS_BUNDLE_URL` overrides where the bundle comes from; for testing it can be `file:///tmp/docs-ipfs.tar.gz`, with a matching `.sha256` next to it. A value can also be `/ipfs/<CID>` to use content already on kubo as that section, for testing or rolling back; this doesn't work with `--no-upload`. Environment variables also override the kubo host, the tunnel port, the image version, the working directory and the log file; their names and defaults are at the top of `publish.sh`.
+`SRC_ROOT`, `SRC_DOCS`, `SRC_NEWS`, `SRC_MYSTERY` and `SRC_ESP32` override the source paths; setting `SRC_DOCS` skips the docs bundle download. `DOCS_BUNDLE_URL` overrides where the bundle comes from; for testing it can be `file:///tmp/docs-ipfs.tar.gz`, with a matching `.sha256` next to it. A value can also be `/ipfs/<CID>` to use content already on kubo as that section, for testing or rolling back; this doesn't work with `--no-upload`. Environment variables also override the kubo host, the tunnel port, the image version, the working directory and the log file; their names and defaults are at the top of `publish.sh`.
 
 After `--stage`, test on `digital_sg_1` through kubo's built-in localhost subdomain gateway; the Host header needs the port:
 
@@ -184,7 +186,7 @@ The gateway's nginx configuration is in the m6 config repository under `digital_
 
 ## Status
 
-2026-10-21: first full publish, with all four sections in place. The crontab runs every day at 04:17 Taipei time, and a new CID appears only on days when something has changed.
+2026-10-21: first full publish, with the four sections there were at the time. The ESP32 Workshop was added later. The crontab runs every day at 04:17 Taipei time, and a new CID appears only on days when something has changed.
 
 ## License
 
