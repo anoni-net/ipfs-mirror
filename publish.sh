@@ -42,7 +42,7 @@ SRC_ESP32=${SRC_ESP32:-/srv/anoni-net-esp32/current/ipfs}
 SSH_HOST=${IPFS_SSH_HOST:-digital_sg_1_kubo}
 PORT=${IPFS_TUNNEL_PORT:-15001}
 # 跟 digital_sg_1 上的 kubo 同一個版本，升級時一起改
-KUBO_IMAGE=${KUBO_IMAGE:-ipfs/kubo:v0.43.0}
+KUBO_IMAGE=${KUBO_IMAGE:-ipfs/kubo:v0.43.2}
 KEY=anoni-net
 IPNS=k51qzi5uqu5dlfm2jj0f70ex3r3babmwy8qh071inwknttr7wqa3uhdwvlmrmw
 GATEWAY=${IPFS_GATEWAY:-https://ipfs.anoni.net}
