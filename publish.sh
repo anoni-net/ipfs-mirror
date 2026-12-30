@@ -22,8 +22,9 @@
 # 轉送這一個連接埠），ipfs 指令用 docker 裡的 kubo 映像當 client，只連通道，不啟動節點。
 #
 # 每個區段算一次內容雜湊，跟上次發布時相同就沿用上次的 CID，不重新上傳。上傳的區段先不 pin，
-# 在 MFS 組成 /mirror-next，發布之後改名成 /mirror。MFS 裡的內容不會被 GC 清掉，舊版本等
-# IPNS 的 ttl 過期才移除，避免閘道在 ttl 內解析到已經刪掉的舊 CID。
+# 在 MFS 組成 /mirror-next，發布之後改名成 /mirror，原本的 /mirror 改名成 /mirror-prev，留到下一次
+# 發布才移除。MFS 裡的內容不會被 GC 清掉。發布之後節點與其他閘道可能有好幾分鐘仍解析到舊的 CID
+# （2026-12-30 超過 IPNS 的 ttl 之後還發生過），舊版本還在的話，讀者看到的是前一版，不會打不開。
 set -eu
 
 BASE=${IPFS_MIRROR_BASE:-/home/ubuntu/app/ipfs-mirror}
@@ -41,12 +42,12 @@ SRC_ESP32=${SRC_ESP32:-/srv/anoni-net-esp32/current/ipfs}
 SSH_HOST=${IPFS_SSH_HOST:-digital_sg_1_kubo}
 PORT=${IPFS_TUNNEL_PORT:-15001}
 # 跟 digital_sg_1 上的 kubo 同一個版本，升級時一起改
-KUBO_IMAGE=${KUBO_IMAGE:-ipfs/kubo:v0.43.0}
+KUBO_IMAGE=${KUBO_IMAGE:-ipfs/kubo:v0.43.2}
 KEY=anoni-net
 IPNS=k51qzi5uqu5dlfm2jj0f70ex3r3babmwy8qh071inwknttr7wqa3uhdwvlmrmw
-GATEWAY=https://ipfs.anoni.net
-# 發布時的 --ttl 是 1 分鐘，再加一點緩衝才移除舊版本
-GC_GRACE=${IPFS_GC_GRACE:-90}
+GATEWAY=${IPFS_GATEWAY:-https://ipfs.anoni.net}
+# 發布之後最多等幾秒，確認閘道回傳新的 CID。等不到只寫進紀錄，舊版本還在，鏡像不會中斷
+GATEWAY_WAIT=${IPFS_GATEWAY_WAIT:-600}
 
 mode=publish
 partial=0
@@ -260,6 +261,8 @@ for s in $SECTIONS; do
     has "$name" || continue
     h=$(echo "$hashes" | sed -n "s/^$name //p")
     cid=$(awk -v n="$name" -v h="$h" '$1 == n && $2 == h { print $3 }' "$STATE" 2>/dev/null || true)
+    # 根目錄的區段組裝時會再放進其他區段，它自己的目錄區塊不在 MFS 裡，GC 之後就沒有了，要重新上傳
+    if [ -n "$cid" ] && ! ipfs block stat --offline "$cid" >/dev/null 2>&1; then cid=""; fi
     if [ -z "$cid" ]; then
         case "$src" in
             /ipfs/*) cid=${src#/ipfs/} ;;
@@ -299,11 +302,12 @@ fi
 # --lifetime=720h：IPNS record 在 DHT 上 30 天內有效。--ttl=1m：閘道快取解析結果 1 分鐘
 ipfs name publish --key="$KEY" --lifetime=720h --ttl=1m "/ipfs/$new" >/dev/null || fail "IPNS 發布失敗，線上維持 $old"
 ipfs routing provide "$new" >/dev/null 2>&1 || true
-curl -fsS -o /dev/null --max-time 60 "$GATEWAY/" || true
 
-# 舊版本等閘道的 IPNS 快取過期再移除
-[ "$GC_GRACE" -gt 0 ] && sleep "$GC_GRACE"
-ipfs files rm -r --force /mirror >/dev/null 2>&1 || true
+# 移除上上一版，上一版留在 /mirror-prev。上一版改名失敗時不動 /mirror，舊版本不能在這時候消失
+if ipfs files stat --hash /mirror >/dev/null 2>&1; then
+    ipfs files rm -r --force /mirror-prev >/dev/null 2>&1 || true
+    ipfs files mv /mirror /mirror-prev || fail "/mirror 改名失敗，已發布 $new，內容在 /mirror-next，下一輪會重新組裝"
+fi
 ipfs files mv /mirror-next /mirror || log "/mirror-next 改名失敗，下一輪會重新組裝"
 # 2026-10 以前文件站單獨發布時用的是 pin，第一次整站發布之後就不再有這種 pin
 [ -n "$old" ] && ipfs pin rm "$old" >/dev/null 2>&1 || true
@@ -316,3 +320,16 @@ ipfs repo gc >/dev/null 2>&1 || true
 } >"$STATE.tmp"
 mv "$STATE.tmp" "$STATE"
 log "發布 $new（$(echo "$cids" | awk 'NF { printf "%s%s", sep, $1; sep = "、" }')）"
+
+# 確認讀者從閘道取得的是新的版本。X-Ipfs-Roots 的第一個值是根目錄的 CID
+gateway_root() {
+    curl -sSI --max-time 20 "$GATEWAY/" 2>/dev/null | tr -d '\r' | sed -n 's/^[Xx]-[Ii]pfs-[Rr]oots: *\([^,]*\).*/\1/p' | head -n 1
+}
+deadline=$(($(date +%s) + GATEWAY_WAIT))
+until root=$(gateway_root); [ "$root" = "$new" ]; do
+    if [ "$(date +%s)" -ge "$deadline" ]; then
+        log "發布後 $GATEWAY_WAIT 秒，閘道仍沒有回傳新的版本（目前是 ${root:-沒有回應}），需要人工檢查"
+        exit 1
+    fi
+    sleep 15
+done

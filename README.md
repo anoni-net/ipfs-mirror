@@ -48,10 +48,11 @@ kubo 比對前會拿掉結尾的斜線，所以每個舊目錄有兩條規則，
 kubo 在 `digital_sg_1`（DigitalOcean 新加坡），不在 m6 上執行節點。IPFS 節點會把自己的 IP 公布在 DHT 上，m6 靠 Cloudflare 與 onion 藏住的位址會因此曝光。
 
 1. m6 經 natsu 跳板開 SSH 通道，把本機的 `127.0.0.1:15001` 接到 kubo 的 API。SSH 設定是 m6 的 `digital_sg_1_kubo`，兩端的金鑰都只能轉送這一個連接埠
-2. `ipfs` 指令用 docker 裡的 kubo 映像（`ipfs/kubo:v0.43.0`，跟節點同一個版本）當 client，只連通道，不啟動節點
+2. `ipfs` 指令用 docker 裡的 kubo 映像（`ipfs/kubo:v0.43.2`，跟節點同一個版本）當 client，只連通道，不啟動節點
 3. 每個區段算一次內容雜湊，跟上次發布時相同就沿用上次的 CID，有變動的才上傳。上傳時不 pin
 4. 在 kubo 的 MFS 組成 `/mirror-next`，加上 `_redirects`，取得根目錄的 CID
-5. 發布 IPNS（`--lifetime=720h --ttl=1m`），等 90 秒讓閘道的 IPNS 快取過期，再把 `/mirror-next` 改名成 `/mirror`、執行 GC。MFS 裡的內容不會被 GC 清掉，舊版本在這一步才移除
+5. 發布 IPNS（`--lifetime=720h --ttl=1m`），再把 `/mirror` 改名成 `/mirror-prev`、`/mirror-next` 改名成 `/mirror`，執行 GC。MFS 裡的內容不會被 GC 清掉，舊版本在 `/mirror-prev` 留到下一次發布才移除。發布之後節點與其他閘道可能有好幾分鐘仍解析到舊的 CID，舊版本還在時，讀者看到的是前一版，不會打不開
+6. 確認閘道回傳新的 CID，最多等 10 分鐘，等不到就寫進紀錄
 
 內容跟上次發布相同時，腳本安靜結束，不會重新發布。kubo 會自己定期重新發布 IPNS record。
 
@@ -145,10 +146,11 @@ kubo strips the trailing slash before matching, so each old directory has two ru
 kubo runs on `digital_sg_1` (DigitalOcean, Singapore), not on m6. An IPFS node announces its IP address on the DHT, which would expose the address m6 keeps behind Cloudflare and onion services.
 
 1. m6 opens an SSH tunnel through the natsu jump host, connecting local `127.0.0.1:15001` to kubo's API. The SSH host on m6 is `digital_sg_1_kubo`, and the keys on both hops can forward only this one port
-2. The `ipfs` command runs from the kubo image in docker (`ipfs/kubo:v0.43.0`, the same version as the node) as a client of the tunnel only; no node is started
+2. The `ipfs` command runs from the kubo image in docker (`ipfs/kubo:v0.43.2`, the same version as the node) as a client of the tunnel only; no node is started
 3. Each section is hashed, and a section that hasn't changed since the last publish reuses its CID; only changed sections are uploaded, without pinning
 4. The sections and `_redirects` are put together in kubo's MFS as `/mirror-next`, which gives the root CID
-5. The IPNS record is published (`--lifetime=720h --ttl=1m`). After 90 seconds, once gateways' IPNS caches have expired, `/mirror-next` is renamed to `/mirror` and GC runs. Content in MFS is never garbage collected, so the old version is removed only at this step
+5. The IPNS record is published (`--lifetime=720h --ttl=1m`). `/mirror` is renamed to `/mirror-prev`, `/mirror-next` becomes `/mirror`, and GC runs. Content in MFS is never garbage collected, so the old version stays in `/mirror-prev` until the next publish. The node and other gateways can keep resolving to the old CID for several minutes after a publish; while the old version is still there, readers see the previous version instead of an error
+6. The script checks that the gateway returns the new CID, waiting up to 10 minutes, and writes to the log if it doesn't
 
 When nothing has changed since the last publish, the script exits quietly without publishing. kubo republishes the IPNS record on its own.
 
